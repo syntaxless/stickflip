@@ -108,6 +108,7 @@ export class Game {
     this.gravity = PHYS.GRAVITY * (level.gravity ?? 1); // the moon (Mega Ramp) is floaty
     this.popScale = level.popScale ?? 1; // and its ollies are a little softer, so they don't fly off the screen
     this.width = level.width || WORLD.W; // wider levels scroll
+    this.introEnabled = !!opts.intro; // the app plays the gumball's intro; the sim tests leave it off
     this.introDone = false; // the gumball's intro has played (once per Game: a retry after a bail does not replay it)
     this.reset();
     this.rival?.place(this.checkpoint);
@@ -183,6 +184,7 @@ export class Game {
   // Back to the very start of the stage (from the bail screen).
   restartStage() {
     this.checkpoint = { index: 0, score: 0 };
+    this.introDone = false; // a whole new run: the gumball breaks loose again
     this.reset();
     this.rival?.place(this.checkpoint); // a new race: the rival is back at the start too
     this.raceResult = null;
@@ -255,7 +257,7 @@ export class Game {
     if (!this.ball) {
       if (s.x < c.from || s.x >= c.until) return;
       // Riding across the start of the chase for the first time: the gumball breaks loose and rolls in (once).
-      if (c.intro && !this.introDone && fromX !== null && fromX < c.from && s.mode === 'roll') return this.startIntro();
+      if (c.intro && this.introEnabled && !this.introDone && s.mode === 'roll') return this.startIntro();
       this.ball = { x: s.x - c.gap, rot: 0, gone: false, v: this.baseSpeed * c.pace, lift: 0 };
     }
     const b = this.ball;

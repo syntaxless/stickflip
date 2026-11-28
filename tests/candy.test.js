@@ -189,7 +189,7 @@ test('every checkpoint of stage 11 draws (sky, terrain, ball) at several camera 
 
 // Rides 11-5 with the grind onto the arched cane and on across the start of the chase (a natural crossing).
 function intoTheChase(tmax = 8) {
-  const g = new Game(candy, null, { index: 4, score: 0 });
+  const g = new Game(candy, null, { index: 4, score: 0 }, { intro: true });
   g.tap();
   const q = [[0.68, 'tap'], [0.68, 'hold']];
   let t = 0;
@@ -221,8 +221,8 @@ test('the gumball intro: crossing into 11-6 for the first time stops the rider w
   assert.ok(g.sk.x < candy.chase.from + 200, 'he was held where the chase began');
 });
 
-test('the gumball intro: a tap skips it, a retry from the checkpoint does not replay it, and spawning at 11-6 has none', () => {
-  const g = new Game(candy, null, { index: 4, score: 0 });
+test('the gumball intro: a tap skips it, a retry from the checkpoint does not replay it, and spawning at 11-6 or restarting the stage plays it', () => {
+  const g = new Game(candy, null, { index: 4, score: 0 }, { intro: true });
   g.tap();
   const q = [[0.68, 'tap'], [0.68, 'hold']];
   let t = 0;
@@ -250,10 +250,17 @@ test('the gumball intro: a tap skips it, a retry from the checkpoint does not re
   for (let i = 0; i < 120; i++) g.update(STEP);
   assert.equal(g.intro, null);
   assert.ok(g.ball);
-  const fresh = new Game(candy, null, { index: 5, score: 0 });
+  const fresh = new Game(candy, null, { index: 5, score: 0 }, { intro: true });
   fresh.tap();
-  for (let i = 0; i < 120; i++) fresh.update(STEP);
-  assert.equal(fresh.intro, null, 'a fresh spawn at 11-6 has no intro either');
+  for (let i = 0; i < 20; i++) fresh.update(STEP);
+  assert.ok(fresh.intro, 'a spawn at 11-6 (TEST, ?level=11-6) plays it');
+  const off = new Game(candy, null, { index: 5, score: 0 });
+  off.tap();
+  for (let i = 0; i < 20; i++) off.update(STEP);
+  assert.equal(off.intro, null, 'the sim leaves it off');
+  fresh.introDone = true;
+  fresh.restartStage();
+  assert.equal(fresh.introDone, false, 'a stage restart resets it');
 });
 
 test('the gumball warnings: beeps start when it is within reach and come faster the closer it gets', () => {

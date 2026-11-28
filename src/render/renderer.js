@@ -335,7 +335,7 @@ export class Renderer {
   }
 
   // The giant gumball chasing the rider (Stage 11): it rolls along the ground, turning as it goes, with a shadow and
-  // a puff of sugar dust at its foot, and an angry face (it keeps looking at you). In its intro it drops in from the
+  // a puff of sugar dust at its foot. In its intro it drops in from the
   // sky and bounces (`lift`).
   drawChaseBall(g, game) {
     const c = game.level.chase;
@@ -347,8 +347,23 @@ export class Renderer {
     const cy = Math.round(ground / 3) - r - lift;
     const shadow = Math.max(2, Math.round(r * (1 - Math.min(0.6, lift / 140))));
     for (let dx = -shadow; dx <= shadow; dx += 1) g.pset(cx + dx, Math.round(ground / 3) - 1, [0, 0, 0]); // contact shadow, shrinking as it flies
-    drawGumball(g, cx, cy, r, b.rot, 0, true);
+    drawGumball(g, cx, cy, r, b.rot, 0);
     if (!b.gone && !lift && Math.random() < 0.7) this.particles.push({ kind: 'dust', x: b.x + c.r * 0.3, y: ground, vx: 90 + Math.random() * 160, vy: -60 - Math.random() * 140, life: 0.35 });
+  }
+
+  // The red hatch bar down the left edge, from the top of the screen to the bottom (`h` pixels), thickest and most
+  // solid at the edge and fading out in a dither. Flashes faster as the gumball closes in.
+  drawChaseBar(g, game, x0, h) {
+    const t = game.intro ? 1 : game.threat;
+    if (t <= 0.05) return;
+    const on = Math.floor(this.time * (3 + t * 9)) % 2 === 0;
+    if (!on && t <= 0.85) return;
+    const w = Math.round(4 + t * 14);
+    const hot = [255, 36, 72];
+    for (let x = 0; x < w; x++) {
+      const dens = 1 - x / w;
+      for (let y = 0; y < h; y++) if (x < 2 || ((x * 5 + y * 3) % 8) / 8 < dens) g.pset(x0 + x, y, hot);
+    }
   }
 
   // Warnings while the gumball closes in: red flashing bars down the left edge (the way it comes from), and GUMBALL!
@@ -358,15 +373,9 @@ export class Renderer {
     const t = game.intro ? 1 : game.threat;
     if (t <= 0.05) return;
     const on = Math.floor(this.time * (3 + t * 9)) % 2 === 0;
-    const w = Math.round(4 + t * 14);
     const hot = [255, 36, 72];
-    if (on || t > 0.85) {
-      // a bar down the left edge, thickest and most solid at the screen's edge, fading out in a dither
-      for (let x = 0; x < w; x++) {
-        const dens = 1 - x / w;
-        for (let y = 0; y < RES.H - 12; y++) if (x < 2 || ((x * 5 + y * 3) % 8) / 8 < dens) g.pset(inset + x, y, hot);
-      }
-    }
+    // (with bars at the left of the game the edge bar is drawn out there, at the screen's edge: see drawScene)
+    if (!this.letterLeft) this.drawChaseBar(g, game, inset, RES.H);
     if (game.intro) {
       if (on) {
         g.text('WATCH OUT!', RES.W / 2 + 1, 31, ink, 3, 'center');
@@ -411,6 +420,7 @@ export class Renderer {
     this.drawSkater(game, g, false); // same pose as this frame's game picture
     g.ox = 0;
     g.oy = 0;
+    if (game.level.chase && game.phase === 'playing' && cam.left !== undefined) this.drawChaseBar(g, game, 0, g.h);
   }
 
   // Stage 3: two faint building layers, slower than the stage. Drawn in screen
