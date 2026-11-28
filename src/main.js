@@ -259,7 +259,7 @@ function loadLevel(i, autoStart = false, entry = null, checkpoint = null) {
   const level = secret ? SECRET : LEVELS[i];
   const prev = game;
   raceBeat = 0;
-  game = new Game(level, entry, checkpoint);
+  game = new Game(level, entry, checkpoint, { intro: true });
   // A finger still down from the last screen keeps charging on this one.
   if (entry && prev?.sk.charge && game.startCharge()) {
     game.sk.charge.t = prev.sk.charge.t;
@@ -730,6 +730,7 @@ function drawLetterbox() {
   const top = Math.max(0, Math.ceil(oy / k));
   const right = Math.max(0, Math.ceil((canvas.width - ox) / k - RES.W));
   const bottom = Math.max(0, Math.ceil((canvas.height - oy) / k - RES.H));
+  renderer.letterLeft = left; // the chase's edge bar is drawn out at the screen's edge when there are bars at the left
   if (!left && !top && !right && !bottom) return; // the game fills the screen
   const W = left + RES.W + right;
   const H = top + RES.H + bottom;
