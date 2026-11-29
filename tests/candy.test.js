@@ -4,7 +4,7 @@ import { Game } from '../src/game.js';
 import { STAGES } from '../src/stages/index.js';
 import { GAPS } from '../src/gaps.js';
 
-// Stage 11, Candy Land: sketch terrain, a giant gumball that chases you through 11-6 and 11-7, sticky caramel and
+// Stage 11, Candy Land: sketch terrain, a giant gumball that chases you from the first roll to the machine, sticky caramel and
 // conveyor belts, spinning lollipops, and the candy machine at the end.
 
 const STEP = 1 / 120;
@@ -38,7 +38,7 @@ test('stage 11 is Candy Land: nine checkpoints, no race, turbo, its own palette 
   assert.equal(candy.palette, 'candy');
   assert.equal(candy.candy, true);
   assert.ok(candy.finale);
-  assert.ok(candy.chase.from >= candy.sections[5].x && candy.chase.until === candy.sections[7].x, 'the chase runs through 11-6 and 11-7');
+  assert.ok(candy.chase.from < candy.sections[0].x + 80 && candy.chase.until > candy.sections[8].x + 335 && candy.chase.until < candy.finishX, 'the chase runs the whole stage, from the first roll to the machine');
   assert.ok(candy.finishX > candy.sections[8].x && candy.finishX < candy.width, 'the finish is the dispenser mouth');
   assert.equal(new Game(candy).rival, null);
 });
@@ -69,7 +69,7 @@ test('the sketch is followed: a raised start, pits with the far side lower, stai
   assert.equal(g.groundAt(4 * 960 + 700).bail, 'gap');
 });
 
-test('the gumball: it starts rolling behind you at 11-6, and a rider who does nothing is squashed', () => {
+test('the gumball: a rider who stops pushing at 11-6 is squashed', () => {
   const idle = play(5, [], 12, (g) => g.phase !== 'playing');
   const g = idle.g;
   assert.ok(g.ball, 'the ball is rolling');
@@ -98,20 +98,43 @@ test('the gumball: grinding the cane over the caramel (the turbo) leaves a bigge
   assert.ok(grind > 250, 'still comfortably ahead');
 });
 
-test('the gumball: it is no danger before 11-6 starts, loses interest at the machine room and stops', () => {
-  const early = play(4, [[0.2, 'cs'], [0.7, 'cr']], 5, (g) => g.sk.x > candy.sections[5].x - 20);
-  assert.equal(early.g.ball, null);
-  const g = new Game(candy, null, { index: 7, score: 0 });
+test('the gumball: it rolls behind you from the very first section, and loses interest at the machine and stops', () => {
+  const early = play(0, [[0.2, 'cs'], [0.7, 'cr']], 1, () => false);
+  assert.ok(early.g.ball, 'it is on you from the start');
+  assert.ok(Math.abs(early.g.sk.x - early.g.ball.x - candy.chase.gap) < 40, 'a set distance behind');
+  const g = new Game(candy, null, { index: 8, score: 0 });
   g.tap();
   // put the ball right behind the rider as he crosses the end of the chase
-  g.ball = { x: candy.chase.until - 60, rot: 0, gone: false, v: g.baseSpeed * candy.chase.pace };
+  g.ball = { x: candy.chase.until - 60, rot: 0, gone: false, v: g.baseSpeed, smashed: 99 };
   g.sk.x = candy.chase.until + 5;
-  for (let t = 0; t < 4 && g.phase === 'playing'; t += STEP) {
-    g.update(STEP);
-    if (g.sk.x > candy.sections[7].x + 300) break;
-  }
+  for (let t = 0; t < 4 && g.phase === 'playing'; t += STEP) g.update(STEP);
   assert.equal(g.ball.gone, true);
   assert.notEqual(g.bailReason, 'squashed');
+});
+
+test('the gumball smashes what it rolls over: canes, blocks, puddles and lollipop bars, in order along the strip, once each', () => {
+  const g = new Game(candy);
+  const types = new Set(g.smashables.map((s) => s.type));
+  for (const t of ['cane-rail', 'cane-slope', 'gumdrop-block', 'goo', 'spinner']) assert.ok(types.has(t), t);
+  assert.ok(g.smashables.every((s, i) => i === 0 || g.smashables[i - 1].x1 <= s.x1), 'sorted');
+  assert.ok(!g.smashables.some((s) => s.type === 'candy-machine'), 'the machine stands');
+  // ride a long way with the gumball and count the smash events
+  const sim = new Game(candy);
+  sim.tap();
+  sim.sk.x = candy.sections[5].x + 300; // a rider far ahead, so the ball rolls the stretch behind him
+  sim.ball = { x: candy.sections[3].x + 100, rot: 0, gone: false, v: 340, lift: 0, smashed: 0 };
+  sim.skipSmashed();
+  const before = sim.ball.smashed;
+  let events = 0;
+  for (let i = 0; i < 1800 && sim.phase === 'playing'; i++) {
+    sim.sk.x = sim.ball.x + 600;
+    sim.sk.y = sim.groundAt(sim.sk.x).y;
+    sim.time += STEP;
+    sim.updateChase(STEP);
+    events += sim.drainEvents().filter((e) => e.type === 'smash').length;
+  }
+  assert.ok(sim.ball.smashed - before >= 5 && events >= 4, `${sim.ball.smashed - before} wrecked, ${events} events`);
+  assert.ok(events <= sim.ball.smashed - before, 'each only once');
 });
 
 test('sticky caramel holds you back and a conveyor carries you, on the street only', () => {
@@ -187,19 +210,13 @@ test('every checkpoint of stage 11 draws (sky, terrain, ball) at several camera 
 
 // ---- the gumball's intro and warnings
 
-// Rides 11-5 with the grind onto the arched cane and on across the start of the chase (a natural crossing).
-function intoTheChase(tmax = 8) {
-  const g = new Game(candy, null, { index: 4, score: 0 }, { intro: true });
+// The first roll of the stage: the gumball breaks loose right away.
+function introAtStart(tmax = 8) {
+  const g = new Game(candy, null, { index: 0, score: 0 }, { intro: true });
   g.tap();
-  const q = [[0.68, 'tap'], [0.68, 'hold']];
   let t = 0;
   const log = { started: null, ended: null, g };
   while (t < tmax && g.phase === 'playing') {
-    while (q.length && q[0][0] <= t + 1e-9) {
-      const [, k] = q.shift();
-      if (k === 'tap') g.tap();
-      else g.setHold(true);
-    }
     g.update(STEP);
     t += STEP;
     if (g.intro && log.started === null) log.started = t;
@@ -209,42 +226,30 @@ function intoTheChase(tmax = 8) {
   return log;
 }
 
-test('the gumball intro: crossing into 11-6 for the first time stops the rider while the ball drops in, then hands control back with the ball right behind', () => {
-  const r = intoTheChase();
-  assert.ok(r.started !== null, 'the intro started');
+test('the gumball intro: it plays as the rider rolls off at 11-1, the ball drops in behind him, then control comes back with the chase on', () => {
+  const r = introAtStart();
+  assert.ok(r.started !== null && r.started < 0.1, 'the intro starts at once');
   assert.ok(Math.abs(r.ended - r.started - candy.chase.intro) < 0.05, 'it lasts the set time');
   const g = r.g;
   assert.equal(g.phase, 'playing');
   assert.equal(g.introDone, true);
   assert.equal(Math.round(g.sk.x - g.ball.x), candy.chase.gap, 'the ball is the usual gap behind');
   assert.equal(g.speed, g.cruise, 'and the rider is off at full speed');
-  assert.ok(g.sk.x < candy.chase.from + 200, 'he was held where the chase began');
+  assert.ok(g.sk.x < candy.sections[1].x, 'he was held at the start');
+  assert.ok(g.groundAt(g.ball.x).y === g.groundAt(g.sk.x).y, 'the start shelf runs on behind him, so the ball lands on it');
 });
 
-test('the gumball intro: a tap skips it, a retry from the checkpoint does not replay it, and spawning at 11-6 or restarting the stage plays it', () => {
-  const g = new Game(candy, null, { index: 4, score: 0 }, { intro: true });
+test('the gumball intro: a tap skips it, a retry from a checkpoint does not replay it, and a restarted stage or a spawn mid-stage plays it', () => {
+  const g = new Game(candy, null, { index: 0, score: 0 }, { intro: true });
   g.tap();
-  const q = [[0.68, 'tap'], [0.68, 'hold']];
-  let t = 0;
-  while (t < 8 && g.phase === 'playing' && !g.intro) {
-    while (q.length && q[0][0] <= t + 1e-9) {
-      const [, k] = q.shift();
-      if (k === 'tap') g.tap();
-      else g.setHold(true);
-    }
-    g.update(STEP);
-    t += STEP;
-  }
-  assert.ok(g.intro, 'it is playing');
   for (let i = 0; i < 60; i++) g.update(STEP);
-  assert.ok(g.intro);
+  assert.ok(g.intro, 'it is playing');
   g.tap(); // skip
   assert.equal(g.intro, null);
   assert.equal(g.introDone, true);
   // die, retry from 11-6: no intro, the ball is simply there behind him
   g.bail('squashed');
   g.checkpoint = { index: 5, score: 0 };
-  g.restartStage = Game.prototype.restartStage;
   g.reset();
   g.start(true);
   for (let i = 0; i < 120; i++) g.update(STEP);
@@ -261,6 +266,8 @@ test('the gumball intro: a tap skips it, a retry from the checkpoint does not re
   fresh.introDone = true;
   fresh.restartStage();
   assert.equal(fresh.introDone, false, 'a stage restart resets it');
+  for (let i = 0; i < 120; i++) fresh.update(STEP);
+  assert.ok(fresh.intro, 'and it plays again from 11-1');
 });
 
 test('the gumball warnings: beeps start when it is within reach and come faster the closer it gets', () => {
@@ -290,5 +297,6 @@ test('the gumball warnings: beeps start when it is within reach and come faster 
   const calm = new Game(candy, null, { index: 3, score: 0 });
   calm.tap();
   for (let i = 0; i < 240; i++) calm.update(STEP);
-  assert.equal(calm.threat, 0);
+  assert.ok(calm.threat < candy.chase.calm, 'at its usual distance the ball is only a presence');
+  assert.ok(!calm.drainEvents().some((e) => e.type === 'chasewarn'));
 });

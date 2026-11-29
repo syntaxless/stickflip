@@ -85,6 +85,7 @@ const SOUNDS = {
     beep(150 + 330 * e.threat, 0.05);
     if (e.threat > 0.6) beep(110 + 220 * e.threat, 0.05, { at: 0.07 });
   },
+  smash: () => [0, 1, 2].forEach((i) => beep(240 - i * 50 + (i % 2) * 30, 0.04, { to: 90, at: i * 0.045 })), // the gumball crunching through something
   squash: () => beep(300, 0.3, { to: 40 }),
   bail: () => beep(440, 0.45, { to: 60 }),
   complete: () => [523, 659, 784, 1047, 784, 1047].forEach((f, i) => beep(f, 0.08, { at: i * 0.09 })),

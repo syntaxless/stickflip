@@ -79,7 +79,7 @@ for (const [st, i] of checkpoints) {
     const sy = s.y - cam.y * 3;
     assert.ok(sx > 60 && sx < WORLD.W - 200, `rider at screen x ${sx}`);
     assert.ok(sy > 120 && sy < WORLD.H - 20, `rider at screen y ${sy}`);
-    assert.ok(cam.x >= 0 && cam.x * 3 + WORLD.W <= game.width + 3, 'camera stays inside the stage');
+    assert.ok(cam.x * 3 >= -(game.level.lead || 0) && cam.x * 3 + WORLD.W <= game.width + 3, 'camera stays inside the stage');
   });
 }
 
