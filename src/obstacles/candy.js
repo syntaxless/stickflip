@@ -48,7 +48,7 @@ export function terrain(pieces) {
     else if (kind === 'ramp') ground.push({ x1, x2, y1: G - a, y2: G - b, landable: true });
     else if (kind === 'pit') {
       ground.push(...gap({ x: x1, width: x2 - x1 }).ground);
-      pits.push({ x1, x2 });
+      pits.push({ x1, x2, kind: a === 'caramel' ? 'caramel' : 'chocolate' });
     }
   }
   const heightAt = (x) => {
@@ -62,30 +62,53 @@ export function terrain(pieces) {
     surfaces: [],
     solids: [],
     ground,
-    // The pits are drawn as a deep plum chasm with twinkles, from the lower lip down to the street's own depth.
+    // The pits are filled with a river of melted chocolate or sticky caramel (`['pit', x1, x2, 'caramel']`): a wavy
+    // lit surface that flows, bubbles that rise and pop, and a dark thick body, from the lower lip down to the
+    // street's own depth. Fall in and it is a bail, as with any pit.
     draw(g, fx = {}) {
+      const t = fx.time || 0;
       for (const p of lips) {
         const [l, r] = [P(p.x1), P(p.x2) - 1];
-        const top = P(p.top);
+        const top = Math.max(P(p.top), P(G) - 4); // the river sits near street level; a canyon above it shows the sky
         const bottom = P(G) + POOL_DEPTH;
+        const choc = p.kind === 'chocolate';
+        const body = choc ? [[92, 50, 36], [112, 64, 46], [70, 38, 30]] : [[196, 128, 44], [222, 156, 62], [150, 92, 36]];
+        const lit = choc ? [176, 110, 78] : CANDY.caramelLit;
+        const shine = choc ? [222, 160, 120] : [255, 232, 160];
         for (let x = l; x <= r; x++) {
+          // the surface rolls along the river in slow waves
+          const wave = Math.round(Math.sin(x * 0.22 - t * 1.6) * 1.2 + Math.sin(x * 0.09 + t * 0.9));
+          const surf = top + 3 + wave;
           for (let y = top; y < bottom; y++) {
-            const d = y - top;
-            const c = d < 3 ? CANDY.abyssLit : (hash(x >> 1, y >> 1) % 7 === 0 ? CANDY.abyssLit : CANDY.abyss);
+            if (y < surf) continue; // above the wave: the sky shows (the pit's black under the lip is drawn first)
+            const d = y - surf;
+            let c = hash(x >> 1, y >> 1) % 7 === 0 ? body[1] : hash(x >> 1, y >> 1) % 5 === 0 ? body[2] : body[0];
+            if (d === 0) c = ink;
+            else if (d === 1) c = lit;
+            else if (d === 2) c = shine;
+            // glossy streaks sliding along the surface
+            if (d >= 3 && d < 6 && (((x - Math.floor(t * 9)) % 24) + 24) % 24 < 5 && d === 3) c = lit;
             g.pset(x, y, c);
           }
+          if (x === l || x === r) g.fill(x, top, 1, bottom - top, ink);
         }
-        // sugar crystals sparkling in the dark
-        for (let i = 0; i < 7; i++) {
-          const sx = l + 3 + (hash(p.x1, i) % Math.max(1, r - l - 5));
-          const sy = top + 8 + (hash(p.x2, i + 9) % Math.max(1, bottom - top - 12));
-          if (Math.floor((fx.time || 0) * 2 + i) % 3 === 0) {
-            g.pset(sx, sy, CANDY.white);
-            g.pset(sx - 1, sy, CANDY.pinkLit);
-            g.pset(sx + 1, sy, CANDY.pinkLit);
-            g.pset(sx, sy - 1, CANDY.pinkLit);
-            g.pset(sx, sy + 1, CANDY.pinkLit);
-          }
+        // bubbles rise from the depths and pop at the surface
+        for (let i = 0; i < Math.max(3, (r - l) / 26); i++) {
+          const bx = l + 6 + (hash(p.x1, i) % Math.max(1, r - l - 12));
+          const ph = (t * (choc ? 0.5 : 0.35) + (hash(p.x2, i + 3) % 100) / 100) % 1;
+          const by = bottom - 4 - Math.round(ph * (bottom - top - 10));
+          g.circle(bx, by, ph > 0.93 ? 3 : 2, ink);
+          g.pset(bx - 1, by - 1, shine);
+        }
+        // a drip of it down each wall's lip, and the odd sprinkle floating on top
+        for (const wx of [l - 1, r + 1]) {
+          const dr = 4 + ((hash(wx, 4) + Math.floor(t * 2)) % 3);
+          g.fill(wx, top, 1, dr, body[0]);
+        }
+        for (let i = 0; i < 3; i++) {
+          const sx = l + 8 + (hash(p.x2, i + 21) % Math.max(1, r - l - 16));
+          const sy = top + 2 + Math.round(Math.sin(sx * 0.22 - t * 1.6) * 1.2 + Math.sin(sx * 0.09 + t * 0.9));
+          g.fill(sx, sy, 2, 1, [CANDY.pink, CANDY.mint, CANDY.white][i]);
         }
       }
     },
