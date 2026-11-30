@@ -31,6 +31,21 @@ import { Rival } from './rival.js';
 // Anything this far below the ground line has fallen into a gap.
 const PIT_DEPTH = 40;
 
+// What a rolling gumball can wreck: the candy canes, blocks, caramel puddles, belts and lollipop bars. The extent is
+// { x1, x2, top, type } in world units (the ground stays).
+const SMASHABLE = ['cane-rail', 'cane-slope', 'gumdrop-block', 'goo', 'belt', 'spinner'];
+export function smashExtent(o) {
+  if (!SMASHABLE.includes(o.type)) return null;
+  const xs = [];
+  const ys = [];
+  for (const f of o.surfaces || []) xs.push(f.x1, f.x2), ys.push(f.y ?? Math.min(f.y1, f.y2));
+  for (const r of o.solids || []) xs.push(r.x, r.x + r.w), ys.push(r.y);
+  for (const b of o.belts || []) xs.push(b.x1, b.x2);
+  for (const h of o.hazards || []) if (h.spin) xs.push(h.x - h.spin.r, h.x + h.spin.r), ys.push(h.spin.cy - h.spin.r);
+  if (!xs.length) return null;
+  return { x1: Math.min(...xs), x2: Math.max(...xs), top: ys.length ? Math.min(...ys) : WORLD.GROUND - 30, type: o.type, o };
+}
+
 // Height of a (possibly sloped or curved) surface at x.
 function surfaceY(surf, x) {
   if (surf.qp) {
@@ -108,6 +123,8 @@ export class Game {
     this.gravity = PHYS.GRAVITY * (level.gravity ?? 1); // the moon (Mega Ramp) is floaty
     this.popScale = level.popScale ?? 1; // and its ollies are a little softer, so they don't fly off the screen
     this.width = level.width || WORLD.W; // wider levels scroll
+    // What the gumball wrecks as it rolls by: { x1, x2, type } for each candy cane, gumdrop block, puddle and lollipop bar.
+    this.smashables = level.chase ? level.obstacles.map((o) => smashExtent(o)).filter(Boolean).sort((a, b) => a.x1 - b.x1) : [];
     this.introEnabled = !!opts.intro; // the app plays the gumball's intro; the sim tests leave it off
     this.introDone = false; // the gumball's intro has played (once per Game: a retry after a bail does not replay it)
     this.reset();
@@ -136,7 +153,7 @@ export class Game {
     this.intro = null; // { t, dur, fromX } while the gumball's intro plays (see startIntro)
     this.threat = 0; // 0..1: how close the gumball is (drives the shake, the warning flash and the beeps)
     this.warnAt = 0; // game time of the next warning beep
-    this.ball = null; // the giant gumball chasing you (Stage 11): { x, rot, gone, v, lift } once it is rolling, see updateChase
+    this.ball = null; // the giant gumball chasing you (Stage 11): { x, rot, gone, v, lift, smashed } once it is rolling, see updateChase
     this.updateBoss();
     this.dumpAt = null; // when the dump truck's bed was grounded and began to dump (game time), or null
     this.events = []; // for the renderer: popups, sparks, sounds
@@ -246,29 +263,45 @@ export class Game {
     this.takeOff(PHYS.POP_V * 0.85);
   }
 
-  // The giant gumball (levels with `chase`: { from, until, gap, pace, r }). It starts rolling `gap` behind you as
-  // you cross `from` and rolls at `pace` times the cruising speed, so it gains while you are slowed (sticky
-  // caramel, braking) and loses ground when you take a turbo (a rail grind or a named gap). Let it catch you and
-  // it flattens you; once you pass `until` it loses interest and rolls to a stop.
+  // The giant gumball (levels with `chase`: { from, until, gap, pace, r }). It starts rolling `gap` behind you once
+  // you cross `from` and rolls at `pace` times the cruising speed (a number, or [[x, pace], ...] stops it eases
+  // between), so it gains while you are slowed (sticky caramel, braking) and loses ground when you take a turbo (a
+  // rail grind or a named gap). Far ahead of it, it speeds up a little to keep the pressure on. Let it catch you and
+  // it flattens you; once you pass `until` it loses interest and rolls to a stop. Whatever stands in its way is
+  // smashed (see `smashed`, drawn by the renderer): candy canes, blocks, puddles and lollipop bars.
   updateChase(dt, fromX = null) {
     const c = this.level.chase;
     if (!c) return;
     const s = this.sk;
     if (!this.ball) {
       if (s.x < c.from || s.x >= c.until) return;
-      // Riding across the start of the chase for the first time: the gumball breaks loose and rolls in (once).
-      if (c.intro && this.introEnabled && !this.introDone && s.mode === 'roll') return this.startIntro();
-      this.ball = { x: s.x - c.gap, rot: 0, gone: false, v: this.baseSpeed * c.pace, lift: 0 };
+      // The first time the rider rolls off: the gumball breaks loose and rolls in (once per run).
+      if (c.intro && this.introEnabled && !this.introDone) {
+        if (s.mode !== 'roll') return;
+        return this.startIntro();
+      }
+      this.ball = { x: s.x - c.gap, rot: 0, gone: false, v: this.baseSpeed * this.chasePace(s.x - c.gap), lift: 0, smashed: 0 };
+      this.skipSmashed();
     }
     const b = this.ball;
     if (!b.gone && s.x >= c.until) b.gone = true;
     if (b.gone) b.v = Math.max(0, b.v - 380 * dt);
+    else {
+      const far = Math.max(0, Math.min(1, (s.x - b.x - (c.gap + 10)) / 60)); // way ahead: it hurries
+      b.v = this.baseSpeed * this.chasePace(b.x) * (1 + (c.catchup ?? 0.25) * far);
+    }
     b.x += b.v * dt;
     b.rot += (b.v * dt) / c.r;
+    // everything its front has rolled over is smashed (smashables are in order along the strip)
+    const front = b.x + c.r * 0.35;
+    while (b.smashed < this.smashables.length && this.smashables[b.smashed].x1 <= front) {
+      const sm = this.smashables[b.smashed++];
+      if (s.x - sm.x2 < 700) this.emit('smash', { x: sm.x1, y: sm.top, kind: sm.type });
+    }
     // how close it is: 0 beyond `warn`, 1 at the point of being caught. The beeps come faster the closer it gets.
     const gap = s.x - b.x;
     this.threat = b.gone ? 0 : Math.max(0, Math.min(1, (c.warn - gap) / (c.warn - c.r * 0.9)));
-    if (this.threat > 0 && this.time >= this.warnAt) {
+    if (this.threat > (c.calm ?? 0) && this.time >= this.warnAt) {
       this.emit('chasewarn', { threat: this.threat });
       this.warnAt = this.time + 0.85 - 0.7 * this.threat;
     }
@@ -281,13 +314,31 @@ export class Game {
     }
   }
 
+  // A ball set down mid-stage has not smashed what is already behind it.
+  skipSmashed() {
+    const b = this.ball;
+    const front = b.x + this.level.chase.r * 0.35;
+    b.smashed = this.smashables.filter((sm) => sm.x1 <= front).length;
+  }
+
+  // The ball's pace at x: a plain number, or [[x, pace], ...] stops it eases between.
+  chasePace(x) {
+    const p = this.level.chase.pace;
+    if (typeof p === 'number') return p;
+    if (x <= p[0][0]) return p[0][1];
+    for (let i = 1; i < p.length; i++) {
+      if (x <= p[i][0]) return p[i - 1][1] + ((p[i][1] - p[i - 1][1]) * (x - p[i - 1][0])) / (p[i][0] - p[i - 1][0]);
+    }
+    return p[p.length - 1][1];
+  }
+
   // The intro: the rider skids to a stop, the screen shakes, and the gumball breaks loose, drops in from above and
   // the left, bounces along the hills and rolls up behind him. A tap skips it. Then the chase is on.
   startIntro() {
     const c = this.level.chase;
     const s = this.sk;
     this.intro = { t: 0, dur: c.intro, fromX: s.x - 360 };
-    this.ball = { x: this.intro.fromX, rot: 0, gone: false, v: 0, lift: 400 };
+    this.ball = { x: this.intro.fromX, rot: 0, gone: false, v: 0, lift: 400, smashed: 0 };
     this.emit('rumble');
   }
 
@@ -326,7 +377,8 @@ export class Game {
     this.introDone = true;
     b.x = s.x - c.gap;
     b.lift = 0;
-    b.v = this.baseSpeed * c.pace;
+    b.v = this.baseSpeed * this.chasePace(b.x);
+    this.skipSmashed();
     this.speed = this.cruise; // and off you go
     s.vx = this.speed;
   }

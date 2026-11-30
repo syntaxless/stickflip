@@ -104,6 +104,15 @@ const HELL_SUN = [[255, 214, 120], [255, 170, 70]];
 const FROST_BANDS = [[146, 182, 232], [164, 196, 238], [182, 208, 242], [200, 220, 246], [216, 232, 250], [232, 243, 253]];
 const FROST = { far: [156, 176, 222], near: [118, 140, 192], cap: [250, 252, 255], pine: [44, 84, 96], pineLit: [78, 122, 128], pineSnow: [236, 244, 252] };
 // The stages with a sky of their own (a level flag each; the picture is drawXSky).
+// the colours of the pieces when the gumball wrecks something
+const SMASH_COLORS = {
+  'cane-rail': [CANDY.red, CANDY.white, CANDY.pinkLit, CANDY.mint, CANDY.yellow, CANDY.blue],
+  'cane-slope': [CANDY.red, CANDY.white, CANDY.pinkLit, CANDY.mint, CANDY.yellow, CANDY.blue],
+  'gumdrop-block': [CANDY.pink, CANDY.pinkLit, CANDY.mint, CANDY.yellow, CANDY.white],
+  goo: [CANDY.caramel, CANDY.caramelLit, CANDY.caramelDark],
+  belt: [CANDY.blueDark, CANDY.yellow, CANDY.blue],
+  spinner: [CANDY.pink, CANDY.white, CANDY.red, CANDY.blue, CANDY.purple],
+};
 const THEMED_SKIES = ['hell', 'frost', 'beach', 'junk', 'haunt', 'candy'];
 // Candy Land (Stage 11): a pastel pink-to-blue sky, cotton candy clouds, minty hills, and lollipops and candy canes
 // standing on the horizon.
@@ -198,6 +207,9 @@ export class Renderer {
         case 'boss':
           this.sparks(e.x, e.y, 24);
           break;
+        case 'smash':
+          this.debris(e.kind, e.x, e.y, game, 14); // the gumball hits a cane, a block, a puddle
+          break;
         case 'bail': {
           const pool = (e.reason === 'gap' || e.reason === 'rolled') && game?.level.obstacles.find((o) => o.splash && e.x >= o.splash.x1 - 20 && e.x <= o.splash.x2 + 20);
           if (pool && (e.reason === 'gap' || pool.splash.kind === 'lava')) this.splash(e.x, pool.splash.y, pool.splash.kind);
@@ -229,6 +241,26 @@ export class Renderer {
   embers(x, y, n) {
     for (let i = 0; i < n; i++) {
       this.particles.push({ kind: 'ember', x: x - 10 - Math.random() * 20, y: y - 8 - Math.random() * 24, vx: -120 - Math.random() * 220, vy: -80 + Math.random() * 120, life: 0.45 + Math.random() * 0.3, c: i % 3 });
+    }
+  }
+
+  // Chunks of candy flung up and forward where the gumball wrecks something.
+  debris(kind, x, y, game, n, spread = 40) {
+    const colors = SMASH_COLORS[kind] || SMASH_COLORS['cane-rail'];
+    const floor = game.groundAt(x).y + 4;
+    for (let i = 0; i < n; i++) {
+      const wx = x + (Math.random() - 0.3) * spread;
+      this.particles.push({
+        kind: 'chunk',
+        color: colors[(Math.random() * colors.length) | 0],
+        s: Math.random() < 0.35 ? 3 : 2,
+        x: wx,
+        y: Math.min(floor - 6, y + Math.random() * Math.max(10, floor - y)),
+        vx: 40 + Math.random() * 320,
+        vy: -200 - Math.random() * 380,
+        floor,
+        life: 0.5 + Math.random() * 0.6,
+      });
     }
   }
 
@@ -268,7 +300,7 @@ export class Renderer {
     g.oy = -cam.y + jy;
     this.drawSkyline(g, game, cam);
     this.drawBackground(game, cam);
-    for (const o of game.level.obstacles) o.draw(g, { time: this.time, tilt: game.tilt, boom: game.boomAt === null ? null : game.time - game.boomAt, dump: game.dumpAt === null ? null : game.time - game.dumpAt, open: game.openAt === null ? null : game.time - game.openAt, gameTime: game.time, done: game.phase === 'complete' ? game.phaseTime : null, stake: game.stake, boss: { dx: game.bossDx, deadFor: game.bossDeadAt === null ? null : game.time - game.bossDeadAt, blockFor: game.bossBlockAt === null ? null : game.time - game.bossBlockAt } });
+    this.drawObstacles(g, game, true);
     if (game.ball) this.drawChaseBall(g, game);
     if (game.rival) {
       this.trackRival(game);
@@ -289,6 +321,59 @@ export class Renderer {
     g.flush();
   }
 
+  // Every obstacle, with what the gumball has done to it: eaten from the left as it rolls over, rubble once it is past.
+  drawObstacles(g, game, main) {
+    const sm = this.smashState(game);
+    for (const o of game.level.obstacles) {
+      const hit = sm && game.smashMap.get(o);
+      if (hit && sm.front >= hit.x2) continue; // wrecked: only rubble is left
+      if (hit && sm.front > hit.x1) g.minX = P(sm.front) + g.ox; // the gumball is eating it from the left
+      o.draw(g, { time: this.time, tilt: game.tilt, boom: game.boomAt === null ? null : game.time - game.boomAt, dump: game.dumpAt === null ? null : game.time - game.dumpAt, open: game.openAt === null ? null : game.time - game.openAt, ...(main && { gameTime: game.time, done: game.phase === 'complete' ? game.phaseTime : null }), stake: game.stake, boss: { dx: game.bossDx, deadFor: game.bossDeadAt === null ? null : game.time - game.bossDeadAt, blockFor: game.bossBlockAt === null ? null : game.time - game.bossBlockAt } });
+      g.minX = -Infinity;
+    }
+    if (sm) this.drawRubble(g, game, sm);
+  }
+
+  // Where the gumball's front is (null when it is not rolling over the street), and what it has wrecked so far.
+  smashState(game) {
+    if (!game.ball || game.intro || !game.smashables.length) return null;
+    if (!game.smashMap) game.smashMap = new Map(game.smashables.map((s) => [s.o, s]));
+    return { front: game.ball.x + game.level.chase.r * 0.35 };
+  }
+
+  // A shower of chunks from whatever the ball is rolling over right now.
+  smashStep(game, dt) {
+    const sm = this.smashState(game);
+    if (!sm || game.phase !== 'playing') return;
+    for (const hit of game.smashables) {
+      if (sm.front < hit.x1 || sm.front > hit.x2 + 40) continue;
+      const n = Math.max(1, Math.round(dt * 100));
+      this.debris(hit.type, Math.max(hit.x1, Math.min(hit.x2, sm.front)), hit.top, game, n, 24);
+    }
+  }
+
+  // What is left where the gumball has been: a few broken pieces on the street, a flattened puddle.
+  drawRubble(g, game, sm) {
+    for (const hit of game.smashables) {
+      if (sm.front < hit.x2 || hit.x2 < game.sk.x - 1100) continue; // untouched, or long out of sight
+      const colors = SMASH_COLORS[hit.type] || SMASH_COLORS['cane-rail'];
+      const n = Math.max(3, Math.round((hit.x2 - hit.x1) / 45));
+      for (let i = 0; i < n; i++) {
+        const wx = hit.x1 + (hash(Math.round(hit.x1), i) % 1000) / 1000 * (hit.x2 - hit.x1);
+        const [px, py] = [P(wx), P(game.groundAt(wx).y)];
+        if (hit.type === 'goo') {
+          g.fill(px - 2, py - 1, 5, 1, CANDY.caramelDark);
+          continue;
+        }
+        const c = colors[(hash(Math.round(hit.x1) + 5, i) >> 2) % colors.length];
+        const w = 2 + (hash(i, Math.round(hit.x1)) % 3);
+        g.fill(px, py - 2, w, 2, c);
+        g.pset(px, py - 1, ink);
+        g.pset(px + w - 1, py - 3 + (i % 2), c);
+      }
+    }
+  }
+
   step(game, dt) {
     this.squash = Math.max(0, this.squash - dt);
     if (this.turbo > 0) {
@@ -301,9 +386,11 @@ export class Renderer {
       p.life -= dt;
       p.x += p.vx * dt;
       p.y += p.vy * dt;
-      p.vy += (p.kind === 'spark' ? 1400 : p.kind === 'ball' ? 900 : p.kind === 'ember' ? 0 : 300) * dt;
+      if (p.floor !== undefined && p.y > p.floor) p.life = 0;
+      p.vy += (p.kind === 'spark' ? 1400 : p.kind === 'ball' || p.kind === 'chunk' ? 900 : p.kind === 'ember' ? 0 : 300) * dt;
     }
     this.particles = this.particles.filter((p) => p.life > 0);
+    this.smashStep(game, dt);
     for (const sp of this.specials) sp.age += dt;
     this.specials = this.specials.filter((sp) => sp.age < SPECIAL_LIFE);
     for (const k of Object.keys(this.popups)) {
@@ -329,7 +416,7 @@ export class Renderer {
     // The rider is drawn snapped to a whole pixel (see snap), and so is the lead,
     // so the rider holds the same spot on screen while the stage pans past.
     const lead = Math.round((s.dir < 0 ? (WORLD.W * 2) / 3 : WORLD.W / 3) / S);
-    const x = Math.max(0, Math.min(Math.round((game.width - WORLD.W) / S), Math.round(fx / S) - lead));
+    const x = Math.max(-Math.round((game.level.lead || 0) / S), Math.min(Math.round((game.width - WORLD.W) / S), Math.round(fx / S) - lead));
     const y = Math.min(0, fy - (game.level.camTop ?? 330));
     return { x, y: Math.round(y / S) };
   }
@@ -337,7 +424,7 @@ export class Renderer {
   // The giant gumball chasing the rider (Stage 11): it rolls along the ground, turning as it goes, with a shadow and
   // a puff of sugar dust at its foot. In its intro it drops in from the
   // sky and bounces (`lift`).
-  drawChaseBall(g, game) {
+  drawChaseBall(g, game, main = true) {
     const c = game.level.chase;
     const b = game.ball;
     const r = Math.round(c.r / 3);
@@ -348,7 +435,7 @@ export class Renderer {
     const shadow = Math.max(2, Math.round(r * (1 - Math.min(0.6, lift / 140))));
     for (let dx = -shadow; dx <= shadow; dx += 1) g.pset(cx + dx, Math.round(ground / 3) - 1, [0, 0, 0]); // contact shadow, shrinking as it flies
     drawGumball(g, cx, cy, r, b.rot, 0);
-    if (!b.gone && !lift && Math.random() < 0.7) this.particles.push({ kind: 'dust', x: b.x + c.r * 0.3, y: ground, vx: 90 + Math.random() * 160, vy: -60 - Math.random() * 140, life: 0.35 });
+    if (main && !b.gone && !lift && Math.random() < 0.7) this.particles.push({ kind: 'dust', x: b.x + c.r * 0.3, y: ground, vx: 90 + Math.random() * 160, vy: -60 - Math.random() * 140, life: 0.35 });
   }
 
   // The red hatch bar down the left edge, from the top of the screen to the bottom (`h` pixels), thickest and most
@@ -411,7 +498,8 @@ export class Renderer {
     g.oy = -cam.y;
     this.drawSkyline(g, game, cam);
     this.drawBackground(game, cam, g);
-    for (const o of game.level.obstacles) o.draw(g, { time: this.time, tilt: game.tilt, boom: game.boomAt === null ? null : game.time - game.boomAt, dump: game.dumpAt === null ? null : game.time - game.dumpAt, open: game.openAt === null ? null : game.time - game.openAt, stake: game.stake, boss: { dx: game.bossDx, deadFor: game.bossDeadAt === null ? null : game.time - game.bossDeadAt, blockFor: game.bossBlockAt === null ? null : game.time - game.bossBlockAt } });
+    this.drawObstacles(g, game, false);
+    if (game.ball) this.drawChaseBall(g, game, false);
     if (game.rival) {
       this.trackRival(game);
       this.rivalSay = rivalWords(game);
@@ -1357,6 +1445,11 @@ export class Renderer {
       if (p.kind === 'ball') {
         this.g.fill(P(p.x), P(p.y), 2, 2, p.color); // a flung ball: a 2x2 block
         this.g.pset(P(p.x), P(p.y), PAL.wheel);
+        continue;
+      }
+      if (p.kind === 'chunk') {
+        this.g.fill(P(p.x), P(p.y), p.s, p.s, p.color);
+        this.g.fill(P(p.x), P(p.y) + p.s, p.s, 1, ink);
         continue;
       }
       if (p.kind === 'ember') {
