@@ -508,7 +508,7 @@ export class Renderer {
     this.drawSkater(game, g, false); // same pose as this frame's game picture
     g.ox = 0;
     g.oy = 0;
-    if (game.level.chase && game.phase === 'playing' && cam.left !== undefined) this.drawChaseBar(g, game, 0, g.h);
+    if (game.level.chase && game.phase === 'playing' && cam.left !== undefined) this.drawChaseBar(g, game, cam.left ? 0 : Math.ceil(cam.inset || 0), g.h); // (a portrait screen crops the game's sides: the bar goes at the visible edge)
   }
 
   // Stage 3: two faint building layers, slower than the stage. Drawn in screen
@@ -1532,7 +1532,7 @@ export class Renderer {
     g.text(`TOTAL ${pad(total)}`, R, 4, red, 1, 'right');
     if (game.phase === 'playing') this.drawSpeed(game, R, 15);
     if (game.stake) this.drawStakeIcon(g, R, 26);
-    if (game.rival) this.drawRace(game, L, R);
+    if (game.rival || (game.level.chase && game.finishX !== null)) this.drawRace(game, L, R);
     // After a retry the rider stands ready for a moment before rolling off.
     if (game.phase === 'playing' && game.wait > 0) {
       const cx = RES.W / 2;
@@ -1567,7 +1567,8 @@ export class Renderer {
   // right edge of the screen, and "<< RIVAL" when it is behind the left edge.
   drawRace(game, L, R) {
     const g = this.g;
-    const { finishX } = game.level.race;
+    const finishX = game.finishX;
+    const chase = !game.rival; // Stage 11: the second marker is the gumball behind you
     const x0 = game.sections[0].x + PHYS.START_X;
     const frac = (x) => Math.max(0, Math.min(1, (x - x0) / (finishX - x0)));
     const y = RES.H - 6;
@@ -1578,21 +1579,22 @@ export class Renderer {
     g.fill(L, y - 2, 5, 5, CREAM);
     g.text('YOU', L + 8, y - 3, CREAM);
     g.fill(L + 34, y - 2, 5, 5, RED);
-    g.text('RIVAL', L + 42, y - 3, RED);
+    g.text(chase ? 'GUMBALL' : 'RIVAL', L + 42, y - 3, RED);
     // the track
-    const tx0 = L + 82;
+    const tx0 = L + (chase ? 100 : 82);
     const tx1 = R - 10;
     g.fill(tx0, y, tx1 - tx0 + 1, 1, [150, 150, 150]);
     for (let i = 0; i <= 8; i++) g.pset(tx0 + Math.round(((tx1 - tx0) * i) / 8), y - 1, [110, 110, 110]);
     // finish flag: a small chequered square
     for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) g.pset(tx1 + 1 + i, y - 4 + j, (i + j) % 2 ? [250, 250, 250] : ink);
     const mark = (x, c, dy) => g.fill(Math.round(tx0 + (tx1 - tx0) * frac(x)) - 2, y - 2 + dy, 5, 5, c);
-    const rx = game.rival.x;
-    mark(rx, RED, 0);
+    const rx = chase ? game.ball?.x : game.rival.x;
+    if (rx !== undefined && !(chase && game.ball.gone)) mark(rx, RED, 0);
     mark(game.sk.mode === 'bail' && game.sk.bail ? game.sk.bail.x : game.sk.x, CREAM, 0);
     // off-screen arrows
     const cam = this.cam || { x: 0 };
     const sx = P(rx) - cam.x;
+    if (chase) return;
     if (game.phase === 'playing' && sx > RES.W + 2) g.text('RIVAL >>', R, 118, red, 1, 'right');
     else if (game.phase === 'playing' && sx < -6) g.text('<< RIVAL', L, 118, red, 1, 'left');
   }
