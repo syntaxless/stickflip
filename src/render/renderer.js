@@ -116,7 +116,7 @@ const SMASH_COLORS = {
 const THEMED_SKIES = ['hell', 'frost', 'beach', 'junk', 'haunt', 'candy'];
 // Candy Land (Stage 11): a pastel pink-to-blue sky, cotton candy clouds, minty hills, and lollipops and candy canes
 // standing on the horizon.
-const CANDY_BANDS = [[255, 170, 208], [255, 190, 220], [255, 208, 230], [255, 226, 238], [238, 234, 252], [214, 236, 252]];
+const CANDY_BANDS = [[96, 178, 255], [124, 196, 255], [156, 212, 255], [190, 228, 255], [226, 236, 252], [255, 226, 240]];
 // Boardwalk (Stage 8): a bright seaside sky, a strip of sea on the horizon, a pier with a Ferris wheel,
 // a row of palms, gulls and a few puffs of cloud.
 const BEACH_BANDS = [[70, 160, 250], [96, 180, 255], [126, 200, 255], [158, 218, 255], [190, 232, 255], [220, 244, 255]];
@@ -1007,6 +1007,40 @@ export class Renderer {
       g.fill(cx - 14, cy + 6, 46, 3, [255, 214, 232]);
       g.fill(cx - 12, cy + 9, 42, 2, [255, 176, 212]);
     }
+    // far candy-striped swirl mountains (pink and white stripes following the slope, a swirl of chocolate speckle on top)
+    const ms = shiftOf(0.07);
+    for (let tile = Math.floor(ms / 230) - 1; tile * 230 - ms < g.w + 230; tile++) {
+      const h = hash(tile, 91) >>> 0;
+      const w = 150 + (h % 70);
+      const mh = 48 + (h >>> 4) % 34;
+      const left = tile * 230 - ms + (h >>> 8) % 40;
+      const choc = (h >>> 12) % 3 === 0;
+      for (let dx = 0; dx < w; dx++) {
+        const u = dx / (w - 1);
+        const top = horizon - Math.round(mh * Math.pow(Math.sin(u * Math.PI), 0.8));
+        for (let y = top; y < horizon + 4; y++) {
+          const d = y - top + Math.round(Math.sin(u * 3 + (h % 7)) * 3);
+          let c = choc ? (Math.floor(d / 5) % 2 ? [172, 120, 108] : [150, 100, 92]) : Math.floor(d / 5) % 2 ? [255, 236, 244] : [255, 170, 206];
+          if (y === top) c = [214, 130, 170];
+          g.pset(left + dx, y, c);
+        }
+      }
+    }
+    // cotton candy trees: a thin stick and fluffy puffs of pink, lilac and peach
+    const ts = shiftOf(0.14);
+    for (let tile = Math.floor(ts / 95) - 1; tile * 95 - ts < g.w + 95; tile++) {
+      const h = hash(tile, 53) >>> 0;
+      if (h % 5 === 0) continue;
+      const bx = tile * 95 - ts + (h % 30);
+      const th = 30 + (h >>> 4) % 20;
+      const col = [[[255, 176, 214], [255, 214, 232], [226, 128, 178]], [[196, 160, 244], [226, 206, 255], [150, 112, 206]], [[255, 204, 160], [255, 232, 204], [232, 164, 110]]][(h >>> 9) % 3];
+      g.fill(bx, horizon - th, 3, th + 2, [190, 140, 108]);
+      g.fill(bx + 2, horizon - th, 1, th + 2, [150, 100, 76]);
+      for (const [dx, dy, r] of [[0, 0, 9], [-9, 5, 7], [10, 5, 7], [-4, -7, 6], [6, -6, 6]]) g.circle(bx + 1 + dx, horizon - th + dy, r, col[0], true);
+      for (const [dx, dy, r] of [[-3, -3, 4], [-7, 4, 3], [-3, -9, 3]]) g.circle(bx + 1 + dx, horizon - th + dy, r, col[1], true);
+      g.fill(bx - 14, horizon - th + 11, 30, 2, col[2]);
+      for (let i = 0; i < 6; i++) g.pset(bx - 10 + (hash(tile, i) % 22), horizon - th - 8 + (hash(tile, i + 5) % 20), [255, 255, 255]);
+    }
     // far minty hills with sprinkles
     const hs = shiftOf(0.1);
     for (let x = 0; x < g.w; x++) {
@@ -1022,8 +1056,8 @@ export class Renderer {
       for (let tile = Math.floor(sh / cell) - 1; tile * cell - sh < g.w + cell; tile++) {
         const h = hash(tile, salt);
         const bx = tile * cell - sh + (h % 40);
-        const th = tall + (h >> 5) % 22;
-        const kind = (h >> 9) % 3;
+        const th = tall + (h >>> 5) % 22;
+        const kind = (h >>> 9) % 3;
         if (kind === 2) {
           // a candy cane: a striped stem with a hook
           for (let i = 0; i < th; i++) {
@@ -1037,7 +1071,7 @@ export class Renderer {
           }
         } else {
           g.fill(bx, horizon - th, 2, th, [255, 246, 238]);
-          const r = 8 + (h >> 13) % 5;
+          const r = 8 + (h >>> 13) % 5;
           const cols = kind ? [[168, 208, 255], [255, 255, 255]] : [[255, 170, 204], [255, 255, 255]]; // paler than the obstacles, so they stay behind
           for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
             const d = Math.hypot(dx, dy);
@@ -1045,6 +1079,70 @@ export class Renderer {
             const ang = Math.atan2(dy, dx) + d * 0.5;
             g.pset(bx + 1 + dx, horizon - th - r + dy, d > r - 1 ? [214, 150, 190] : Math.sin(ang * 2) > 0 ? cols[0] : cols[1]);
           }
+        }
+      }
+    }
+    this.drawCandySweets(g, horizon, shiftOf(0.4));
+  }
+
+  // A nearer row of sweets standing along the horizon: gumdrops, chocolate kisses, ice cream cones, hard candies in
+  // wrappers and a gumdrop pile, hashed on the world so they hold still as the stage scrolls.
+  drawCandySweets(g, horizon, sh) {
+    const O = [150, 70, 110];
+    for (let tile = Math.floor(sh / 64) - 1; tile * 64 - sh < g.w + 64; tile++) {
+      const h = hash(tile, 123) >>> 0;
+      if (h % 4 === 0) continue;
+      const bx = tile * 64 - sh + (h % 30);
+      const kind = (h >>> 4) % 5;
+      const by = horizon + 3;
+      const tone = [[[255, 120, 150], [255, 190, 206]], [[255, 190, 70], [255, 232, 150]], [[110, 220, 170], [190, 255, 226]], [[120, 184, 255], [196, 224, 255]]][(h >>> 8) % 4];
+      if (kind === 0) {
+        // a gumdrop: a sugar-dusted dome
+        const r = 9 + (h >>> 11) % 4;
+        for (let dy = -r; dy <= 0; dy++) for (let dx = -r - 2; dx <= r + 2; dx++) {
+          const d = Math.hypot(dx * 0.85, dy * 1.15);
+          if (d > r) continue;
+          g.pset(bx + dx, by + dy, d > r - 1 ? O : dx + dy < -r * 0.7 ? tone[1] : tone[0]);
+          if (d < r - 1 && hash(bx + dx, dy) % 4 === 0) g.pset(bx + dx, by + dy, tone[1]);
+        }
+      } else if (kind === 1) {
+        // a chocolate kiss: a foil teardrop with a flag tip
+        for (let dy = 0; dy < 20; dy++) {
+          const w = dy < 7 ? Math.round(2 + dy * 0.9) : Math.round(8 - (dy - 7) * 0.2);
+          g.fill(bx - w, by - 20 + dy, w * 2 + 1, 1, dy < 7 ? [176, 188, 206] : [150, 160, 180]);
+          g.pset(bx - w, by - 20 + dy, O);
+          g.pset(bx + w, by - 20 + dy, O);
+        }
+        g.fill(bx - 8, by - 1, 17, 1, O);
+        g.fill(bx - 4, by - 14, 2, 8, [226, 234, 246]);
+        g.fill(bx - 2, by - 24, 6, 5, [250, 250, 250]);
+      } else if (kind === 2) {
+        // an ice cream cone: a waffle cone and two scoops
+        for (let dy = 0; dy < 22; dy++) {
+          const w = Math.round(7 - dy * 0.3);
+          g.fill(bx - w, by - 22 + dy + 0, w * 2 + 1, 1, (dy + bx) % 4 < 2 ? [232, 178, 104] : [206, 148, 80]);
+        }
+        g.circle(bx, by - 25, 8, tone[0], true);
+        g.circle(bx, by - 33, 6, [255, 244, 232], true);
+        g.circle(bx - 2, by - 35, 2, tone[1], true);
+        g.circle(bx, by - 25, 8, O);
+        g.pset(bx + 1, by - 41, [228, 40, 72]);
+        g.fill(bx, by - 41, 2, 2, [228, 40, 72]);
+      } else if (kind === 3) {
+        // a hard candy in a twisted wrapper
+        g.circle(bx, by - 8, 8, tone[0], true);
+        g.circle(bx - 3, by - 11, 3, tone[1], true);
+        g.circle(bx, by - 8, 8, O);
+        for (const sgn of [-1, 1]) {
+          g.fill(bx + sgn * 9, by - 12, 6 * sgn || 1, 1, [255, 255, 255]);
+          g.fill(bx + sgn * 9 + (sgn > 0 ? 6 : -9), by - 14, 3, 7, [255, 236, 244]);
+        }
+      } else {
+        // a heap of gumdrops
+        for (const [dx, r, c] of [[-10, 6, tone], [0, 8, [[255, 120, 150], [255, 190, 206]]], [10, 6, [[255, 190, 70], [255, 232, 150]]], [-2, 5, [[110, 220, 170], [190, 255, 226]]]]) {
+          g.circle(bx + dx, by - r + 1, r, c[0], true);
+          g.circle(bx + dx - 2, by - r - 1, 2, c[1], true);
+          g.circle(bx + dx, by - r + 1, r, O);
         }
       }
     }
@@ -1165,11 +1263,11 @@ export class Renderer {
         if (game.groundAt(x * S + S / 2).material === 'wood') this.drawWood(g, x, top, base);
         else this.drawConcrete(g, x, top, base);
         g.fill(x, base, 1, bottom - base, ink);
-        this.drawGround(g, x, base, bottom, !!game.level.sidewalk);
+        (game.level.candy ? this.drawCandyGround : this.drawGround).call(this, g, x, base, bottom, !!game.level.sidewalk);
       } else if (top < bottom) {
         g.fill(x, top, 1, bottom - top, ink);
         // raised ground (ramps, banks, stair platforms) is solid earth down to where the street's own dirt ends
-        this.drawGround(g, x, top, bottom, !!game.level.sidewalk, ASPHALT_H, GRASS_H, G + ASPHALT_H + GRASS_H + DIRT_H);
+        (game.level.candy ? this.drawCandyGround : this.drawGround).call(this, g, x, top, bottom, !!game.level.sidewalk, ASPHALT_H, GRASS_H, G + ASPHALT_H + GRASS_H + DIRT_H);
       } else {
         // no ground here (a pit, pool, moat or chasm): plain black from the street down, so the sky never shows
         // through under the water, balls or lava and bleeds into the touch area below the level. The pit's own
@@ -1325,6 +1423,59 @@ export class Renderer {
         if (dy === 0) c = dirtDark; // the shadow under the grass
         // a stone: a 2x2 block now and then, lit on its top-left pixel
         if (hash((x >> 1) + 5, (y >> 1) + 9) % 53 === 0) c = (x & 1) === 0 && (y & 1) === 0 ? stone : stoneDark;
+      }
+      g.pset(x, y, c);
+    }
+  }
+
+  // Candy Land's ground column: a thin pink frosting strip with sprinkles (the surface), a thin mint jelly line, a
+  // graham cracker layer (dotted, with a score line), then chocolate bars with gumdrops, hard candies and chocolate
+  // chips set into them. Same layer heights as the street, hashed on the world pixel so it holds still.
+  drawCandyGround(g, x, top, bottom, sidewalk, asphalt = ASPHALT_H, grassH = GRASS_H, floor = 0) {
+    const surfaceEnd = top + asphalt;
+    const jellyEnd = surfaceEnd + grassH;
+    const grahamEnd = jellyEnd + 8;
+    const end = Math.min(bottom, Math.max(jellyEnd + DIRT_H, floor));
+    const SPR = [[255, 255, 255], [120, 214, 255], [255, 224, 90], [140, 232, 176], [198, 140, 255]];
+    for (let y = top; y < end; y++) {
+      const hb = (hash(x >> 1, y >> 1) >>> 0) % 16;
+      let c;
+      if (y < surfaceEnd) {
+        c = [255, 160, 200];
+        if (hb < 3) c = [255, 190, 216];
+        else if (hb < 5) c = [240, 130, 180];
+        if (y === top) c = [255, 226, 238];
+        else if (y === surfaceEnd - 1) c = [214, 96, 150];
+        else if (hash(x, y + 3) % 23 === 0) c = SPR[(hash(y, x >> 2) >>> 0) % SPR.length]; // sprinkles
+      } else if (y < jellyEnd) {
+        c = y === surfaceEnd ? [60, 150, 124] : hb < 6 ? [170, 240, 206] : [110, 214, 176];
+      } else if (y < grahamEnd) {
+        const dy = y - jellyEnd;
+        c = hb < 4 ? [236, 190, 126] : hb < 6 ? [196, 140, 82] : [220, 168, 104];
+        if (dy === 0) c = [170, 116, 66];
+        if (dy === 4 && x % 3 !== 2) c = [190, 134, 80]; // the score line
+        if (dy % 4 === 2 && (x + (dy >> 2) * 2) % 8 === 0) c = [160, 108, 62]; // dotted holes
+        if (hash((x >> 1) + 5, (y >> 1) + 9) % 31 === 0) c = [250, 214, 160]; // crumbs
+      } else {
+        const dy = y - grahamEnd;
+        c = hb < 3 ? [132, 80, 58] : hb < 5 ? [84, 48, 38] : [108, 64, 48];
+        if (dy === 0) c = [84, 48, 38];
+        // chocolate bar grid: a groove between bars, a lit edge on each
+        if ((x + (Math.floor(dy / 12) % 2) * 10) % 20 === 0 || dy % 12 === 11) c = [64, 36, 30];
+        else if ((x + (Math.floor(dy / 12) % 2) * 10) % 20 === 1 || dy % 12 === 0) c = [140, 88, 64];
+        // candies set into the bars
+        const cx = Math.floor(x / 22);
+        const cy = Math.floor(dy / 14);
+        const h = hash(cx + 77, cy + 33) >>> 0;
+        if (h % 4 === 0) {
+          const px = cx * 22 + 5 + ((h >> 3) % 12);
+          const py = cy * 14 + 4 + ((h >> 7) % 6);
+          const rx = 4 + ((h >> 11) % 2);
+          const [dx2, dy2] = [x - px, (y - grahamEnd) - py];
+          const d = Math.hypot(dx2, dy2 * 1.2);
+          const col = [[255, 110, 150], [255, 196, 70], [110, 220, 170], [120, 184, 255], [200, 140, 255]][(h >>> 13) % 5];
+          if (d <= rx) c = d > rx - 1 ? [60, 30, 40] : dx2 + dy2 < -rx * 0.6 ? [255, 255, 255] : col;
+        } else if (h % 4 === 1 && hash(x, y) % 40 === 0) c = [250, 214, 160]; // a chip
       }
       g.pset(x, y, c);
     }

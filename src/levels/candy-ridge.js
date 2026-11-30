@@ -8,7 +8,7 @@ export default {
   id: 'candy-ridge',
   name: 'Fudge Ridge',
   obstacles: [
-    terrain([['flat', 0, 150, 45], ['ramp', 150, 210, 45, 69], ['flat', 210, 340, 69], ['flat', 340, 560, 59], ['pit', 560, 880], ['flat', 880, 960, 49]]),
+    terrain([['flat', 0, 150, 45], ['ramp', 150, 210, 45, 69], ['flat', 210, 340, 69], ['flat', 340, 560, 59], ['pit', 560, 880, 'caramel'], ['flat', 880, 960, 49]]),
     caneRail({ x: 540, length: 340, height: 38, base: G - 59, arc: 26, feet: [[548, 59], [874, 49]] }),
   ],
 };
