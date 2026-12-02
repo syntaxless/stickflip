@@ -1782,6 +1782,7 @@ export class Renderer {
   drawOverlay(game, opts = {}) {
     const g = this.g;
     this.buttons = [];
+    this.selId = null;
     const cx = RES.W / 2;
 
     if (opts.screen?.type === 'entry') return this.drawEntry(opts.screen);
@@ -1874,6 +1875,7 @@ export class Renderer {
       g.text(label, x + w / 2, y + 4, ink, 1, 'center');
       // hit box in world units
       this.buttons.push({ id, x: x * S, y: y * S, w: w * S, h: h * S });
+      if (id === this.selId) g.rect(x - 2, y - 2, w + 4, h + 4, [255, 255, 255]); // keyboard focus
     } else {
       g.rect(x, y, w, h, red);
       g.text(label, x + w / 2, y + 4, red, 1, 'center');
@@ -1956,6 +1958,7 @@ export class Renderer {
     const two = n > 7; // eight or more: two columns (an odd last one sits centred at the bottom)
     const tight = n > 5; // six or more buttons: pack them closer
     const { y } = n > 6 ? this.panel('STAGES', 28, 148) : this.panel('STAGES'); // seven or more: the panel is taller
+    this.selId = scr.sel != null ? `stage${scr.sel}` : null; // keyboard highlight
     scr.stages.forEach((st, i) => {
       const open = i < scr.unlocked;
       const label = open ? st.name.toUpperCase() : 'LOCKED';

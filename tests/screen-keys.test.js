@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
+import { DIR_KEYS, moveStageSel } from '../src/keys.js';
 
 // Runs main.js's screenKey against fake screens (the keyboard handler for the end-of-run screens).
 const src = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
@@ -15,6 +16,10 @@ function press(screen, code) {
     press() { this.pressed++; },
     cycleLetter() {},
     submitInitials() {},
+    DIR_KEYS,
+    moveStageSel,
+    picked: null,
+    pickStage(i) { ctx.picked = i; },
   };
   vm.createContext(ctx);
   vm.runInContext(`${body}; globalThis.run = (e) => screenKey(e);`, ctx);
@@ -39,4 +44,14 @@ test('letters still type on the initials entry screen', () => {
   const ctx = press(screen, 'KeyZ');
   assert.equal(ctx.screen.letters[0], 'Z');
   assert.equal(ctx.screen.pos, 1);
+});
+
+test('stage list: arrows move the highlight, Enter picks it', () => {
+  const screen = { type: 'select', stages: new Array(11).fill({}), unlocked: 11, back: false, t: 1, sel: 0 };
+  let ctx = press(screen, 'ArrowRight');
+  assert.equal(ctx.screen.sel, 1);
+  ctx = press(screen, 'KeyS');
+  assert.equal(ctx.screen.sel, 3);
+  ctx = press(screen, 'Enter');
+  assert.equal(ctx.picked, 3);
 });
