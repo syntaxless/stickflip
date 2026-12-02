@@ -523,7 +523,7 @@ const ARROW_TRICK = { up: 'shove', down: 'heelflip', left: 'bs360', right: 'fs36
 let keyHold = null; // { read } while Space/Enter is down
 
 window.addEventListener('keydown', (e) => {
-  if (e.repeat) return;
+  if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return; // leave browser/app shortcuts (Cmd+M minimise, Cmd+B...) alone
   if (screen) return screenKey(e);
   if (e.code === 'KeyM') {
     audio.toggleMute();
@@ -564,6 +564,12 @@ function screenKey(e) {
     if (e.code === 'Space' || e.code === 'Enter') press();
     return;
   }
+  if (screen.type === 'select') {
+    // The stage list is tap-only; keys must not fall through to the initials entry (no letters here).
+    if (e.code === 'Escape' && screen.back && screen.t >= 0.3) screen = null;
+    return;
+  }
+  if (screen.type !== 'entry') return;
   const last = INITIALS - 1;
   if (/^Key[A-Z]$/.test(e.code) || e.code === 'Space') {
     screen.letters[screen.pos] = e.code === 'Space' ? ' ' : e.code.slice(3);
