@@ -8,6 +8,7 @@ import { readStroke, readChargeStroke } from './gesture.js';
 import { watchForUpdates } from './update.js';
 import { localLeaderboard, supabaseLeaderboard, withFallback, INITIALS } from './leaderboard.js';
 import { Run } from './run.js';
+import { DIR_KEYS, moveStageSel } from './keys.js';
 import { NATIVE, haptics, submitToGameCenter, gameCenterReady, refreshGameCenter, openGameCenter } from './native.js';
 
 const STEP = 1 / 120; // fixed physics step so jumps feel the same on every device
@@ -163,7 +164,7 @@ async function finishRun() {
 }
 
 // `back`: opened from a stage's own start/bail screen, so it can be closed again.
-const selectScreen = (back = false) => ({ type: 'select', stages: LEVELS, unlocked, back, t: 0 });
+const selectScreen = (back = false) => ({ type: 'select', stages: LEVELS, unlocked, back, t: 0, sel: levelIndex === SECRET_INDEX ? 0 : Math.max(0, Math.min(levelIndex, unlocked - 1)) });
 
 function scoresScreen(stageIndex, score, bonus, highlight, note = null) {
   const title = `${LEVELS[stageIndex].name.toUpperCase()} TOP 5`;
@@ -193,6 +194,13 @@ function unlockSecret() {
   store.set('secretSeen', true);
   setPalette('secret');
   screen = { type: 'unlock', first, t: 0 };
+}
+
+function pickStage(i) {
+  if (i >= unlocked) return;
+  screen = null;
+  run = new Run(RUN_SLOTS);
+  loadLevel(i);
 }
 
 function screenPress(clientX, clientY) {
@@ -227,11 +235,7 @@ function screenPress(clientX, clientY) {
       return;
     }
     if (!id?.startsWith('stage')) return;
-    const i = Number(id.slice(5));
-    if (i >= unlocked) return;
-    screen = null;
-    run = new Run(RUN_SLOTS);
-    loadLevel(i);
+    pickStage(Number(id.slice(5)));
     return;
   }
   if (clientX == null) return submitInitials(); // keyboard confirm
@@ -417,6 +421,8 @@ function holdDir(points) {
 canvas.addEventListener('pointerdown', (e) => {
   e.preventDefault();
   if (e.isPrimary === false) return; // ignore extra fingers
+  if (e.pointerType === 'mouse' && e.button !== 0) return; // right/middle click does nothing
+  if (e.pointerType === 'touch') hideKeyHint();
   audio.unlock();
   const inAir = game.phase === 'playing' && game.sk.mode === 'air';
   stroke = { id: e.pointerId, points: [{ x: e.clientX, y: e.clientY, t: e.timeStamp / 1000 }], read: false, charge: false, t0: performance.now() };
@@ -517,13 +523,14 @@ canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 // Keyboard: Space/Enter is the finger. In the air it acts on release (like a
 // touch), so holding it through a rail grinds; an arrow held with it picks the
 // grind (right: nose grind, left: 5-0). Arrows on their own do tricks.
-const ARROWS = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
+const ARROWS = DIR_KEYS; // arrows and WASD
 // Arrow keys on their own do a few of the tricks (the rest need a finger).
 const ARROW_TRICK = { up: 'shove', down: 'heelflip', left: 'bs360', right: 'fs360' };
 let keyHold = null; // { read } while Space/Enter is down
 
 window.addEventListener('keydown', (e) => {
-  if (e.repeat) return;
+  hideKeyHint();
+  if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return; // leave browser/app shortcuts (Cmd+M minimise, Cmd+B...) alone
   if (screen) return screenKey(e);
   if (e.code === 'KeyM') {
     audio.toggleMute();
@@ -531,6 +538,16 @@ window.addEventListener('keydown', (e) => {
   }
   if (e.code === 'KeyB') {
     game.swipe('circle'); // backflip
+    return;
+  }
+  if (e.code === 'KeyR' && game.phase === 'bailed') {
+    game.restartStage(); // same as the RESTART button
+    store.set('checkpoint', null);
+    return;
+  }
+  if ((e.code === 'Escape' || e.code === 'Tab') && stagesAvailable() && (game.phase === 'ready' || game.phase === 'bailed')) {
+    e.preventDefault();
+    screen = selectScreen(true); // same as the STAGES button
     return;
   }
   if (e.code === 'Space' || e.code === 'Enter') {
@@ -564,6 +581,19 @@ function screenKey(e) {
     if (e.code === 'Space' || e.code === 'Enter') press();
     return;
   }
+  if (screen.type === 'select') {
+    // Keys must not fall through to the initials entry (no letters here).
+    if (e.code === 'Escape' && screen.back && screen.t >= 0.3) screen = null;
+    else if (DIR_KEYS[e.code] && screen.stages) {
+      screen.sel = moveStageSel(screen.sel ?? 0, DIR_KEYS[e.code], screen.stages.length, screen.unlocked);
+      e.preventDefault();
+    } else if ((e.code === 'Enter' || e.code === 'Space') && screen.t >= 0.3 && screen.stages) {
+      e.preventDefault();
+      pickStage(screen.sel ?? 0);
+    }
+    return;
+  }
+  if (screen.type !== 'entry') return;
   const last = INITIALS - 1;
   if (/^Key[A-Z]$/.test(e.code) || e.code === 'Space') {
     screen.letters[screen.pos] = e.code === 'Space' ? ' ' : e.code.slice(3);
@@ -584,7 +614,7 @@ window.addEventListener('keyup', (e) => {
     if (charge || game.sk.charge) game.releaseCharge(); // (a hold kept through the retry wait crouches when the rider rolls off)
     const grinded = game.setHold(false);
     if (read && !grinded && game.phase === 'playing' && game.sk.mode === 'air') game.tap();
-  } else if ((e.code === 'ArrowLeft' || e.code === 'ArrowRight' || e.code === 'ArrowDown') && keyHold && game.hold) {
+  } else if (['left', 'right', 'down'].includes(DIR_KEYS[e.code]) && keyHold && game.hold) {
     game.setHold(true, null);
   }
 });
@@ -679,7 +709,24 @@ function frame(now) {
 // Always visible, in dark grey at 40% opacity.
 const PAD_MARGIN = 20; // CSS px
 const padHint = { cv: document.createElement('canvas'), pix: null };
+// Keyboard hint for desktop / Mac play: a small line of text under the game, shown only
+// when there is no touch screen, and gone for good after the first key press.
+let keyHintEl = null;
+function hideKeyHint() {
+  if (!keyHintEl) return;
+  keyHintEl.remove();
+  keyHintEl = null;
+}
+function showKeyHint() {
+  if (IS_TOUCH) return;
+  keyHintEl = document.createElement('div');
+  keyHintEl.id = 'key-hint';
+  keyHintEl.textContent = 'SPACE OLLIE (HOLD: CHARGE / GRIND)  ·  ARROWS OR WASD: TRICKS  ·  B BACKFLIP  ·  R RESTART  ·  ESC STAGES  ·  M MUTE';
+  keyHintEl.style.cssText = 'position:fixed;left:0;right:0;bottom:6px;text-align:center;font:11px monospace;color:#fff;opacity:.55;pointer-events:none;text-shadow:0 1px 2px #000;z-index:5';
+  document.body.appendChild(keyHintEl);
+}
 const IS_TOUCH = !!window.matchMedia?.('(pointer: coarse)').matches || (navigator.maxTouchPoints || 0) > 0 && !window.matchMedia?.('(pointer: fine)').matches;
+showKeyHint();
 function drawTouchPad() {
   if (!IS_TOUCH) return; // touch devices only; a narrow desktop window doesn't need the hint
   const dpr = view.dpr;
