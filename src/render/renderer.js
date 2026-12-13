@@ -5,6 +5,7 @@ import { INITIALS } from '../leaderboard.js';
 import { PoseBlender, drawFigure, drawBoard, boardPitch, makeTransform } from './stickman.js';
 import { drawSticker, loserSpot } from './sticker.js';
 import { drawGumball, CANDY } from '../obstacles/candy.js';
+import { CANDY_SPRITES } from './candy-sprites.js';
 import { squashOf, RAG_SIZE } from '../ragdoll.js';
 
 // Pixel-art renderer. The game world is 960x540 units; it is drawn into a
@@ -1009,11 +1010,11 @@ export class Renderer {
     }
     // far candy-striped swirl mountains (pink and white stripes following the slope, a swirl of chocolate speckle on top)
     const ms = shiftOf(0.07);
-    for (let tile = Math.floor(ms / 230) - 1; tile * 230 - ms < g.w + 230; tile++) {
+    for (let tile = Math.floor(ms / 340) - 1; tile * 340 - ms < g.w + 340; tile++) {
       const h = hash(tile, 91) >>> 0;
-      const w = 150 + (h % 70);
-      const mh = 48 + (h >>> 4) % 34;
-      const left = tile * 230 - ms + (h >>> 8) % 40;
+      const w = 220 + (h % 90);
+      const mh = 76 + (h >>> 4) % 50;
+      const left = tile * 340 - ms + (h >>> 8) % 60;
       const choc = (h >>> 12) % 3 === 0;
       for (let dx = 0; dx < w; dx++) {
         const u = dx / (w - 1);
@@ -1028,17 +1029,17 @@ export class Renderer {
     }
     // cotton candy trees: a thin stick and fluffy puffs of pink, lilac and peach
     const ts = shiftOf(0.14);
-    for (let tile = Math.floor(ts / 95) - 1; tile * 95 - ts < g.w + 95; tile++) {
+    for (let tile = Math.floor(ts / 140) - 1; tile * 140 - ts < g.w + 140; tile++) {
       const h = hash(tile, 53) >>> 0;
       if (h % 5 === 0) continue;
-      const bx = tile * 95 - ts + (h % 30);
-      const th = 30 + (h >>> 4) % 20;
+      const bx = tile * 140 - ts + (h % 30);
+      const th = 44 + (h >>> 4) % 28;
       const col = [[[255, 176, 214], [255, 214, 232], [226, 128, 178]], [[196, 160, 244], [226, 206, 255], [150, 112, 206]], [[255, 204, 160], [255, 232, 204], [232, 164, 110]]][(h >>> 9) % 3];
-      g.fill(bx, horizon - th, 3, th + 2, [190, 140, 108]);
-      g.fill(bx + 2, horizon - th, 1, th + 2, [150, 100, 76]);
-      for (const [dx, dy, r] of [[0, 0, 9], [-9, 5, 7], [10, 5, 7], [-4, -7, 6], [6, -6, 6]]) g.circle(bx + 1 + dx, horizon - th + dy, r, col[0], true);
-      for (const [dx, dy, r] of [[-3, -3, 4], [-7, 4, 3], [-3, -9, 3]]) g.circle(bx + 1 + dx, horizon - th + dy, r, col[1], true);
-      g.fill(bx - 14, horizon - th + 11, 30, 2, col[2]);
+      g.fill(bx, horizon - th, 4, th + 2, [190, 140, 108]);
+      g.fill(bx + 3, horizon - th, 1, th + 2, [150, 100, 76]);
+      for (const [dx, dy, r] of [[0, 0, 13], [-13, 7, 10], [14, 7, 10], [-6, -10, 9], [9, -9, 9]]) g.circle(bx + 1 + dx, horizon - th + dy, r, col[0], true);
+      for (const [dx, dy, r] of [[-4, -4, 6], [-10, 6, 4], [-4, -13, 4]]) g.circle(bx + 1 + dx, horizon - th + dy, r, col[1], true);
+      g.fill(bx - 20, horizon - th + 16, 44, 3, col[2]);
       for (let i = 0; i < 6; i++) g.pset(bx - 10 + (hash(tile, i) % 22), horizon - th - 8 + (hash(tile, i + 5) % 20), [255, 255, 255]);
     }
     // far minty hills with sprinkles
@@ -1050,39 +1051,36 @@ export class Renderer {
       g.pset(x, top, [118, 200, 170]);
       if (hash(wx >> 1, 3) % 17 === 0) g.pset(x, top + 4 + (hash(wx, 5) % 6), [255, 150, 190]);
     }
-    // lollipops and candy canes: one every so often along the horizon, the nearer layer a little faster
-    for (const [factor, cell, tall, salt] of [[0.18, 120, 42, 31], [0.32, 150, 30, 77]]) {
+    // Midjourney props (see candy-sprites.js): two layers standing on the horizon. The far one is washed out toward the
+    // sky so it stays behind the rider and the obstacles; the near one is fuller colour.
+    for (const [factor, cell, pool, fade, salt] of [
+      [0.18, 190, ['gumball_lolly', 'swirl_lolly', 'tree', 'swirl_lolly'], 0.3, 31],
+      [0.32, 260, ['gingerbread_house', 'cupcake', 'swirl_lolly', 'gumball_lolly', 'cupcake', 'tree'], 0.1, 77],
+    ]) {
       const sh = shiftOf(factor);
       for (let tile = Math.floor(sh / cell) - 1; tile * cell - sh < g.w + cell; tile++) {
-        const h = hash(tile, salt);
-        const bx = tile * cell - sh + (h % 40);
-        const th = tall + (h >>> 5) % 22;
-        const kind = (h >>> 9) % 3;
-        if (kind === 2) {
-          // a candy cane: a striped stem with a hook
-          for (let i = 0; i < th; i++) {
-            const c = Math.floor(i / 4) % 2 ? [255, 255, 255] : [255, 160, 190];
-            g.fill(bx, horizon - i, 3, 1, c);
-          }
-          for (let a = 0; a < 12; a++) {
-            const hx = bx + 1 + Math.round(Math.sin((a / 11) * Math.PI) * 6);
-            const hy = horizon - th - Math.round(Math.cos((a / 11) * Math.PI) * -4) + 4;
-            g.fill(hx - 1, hy - a, 3, 1, a % 4 < 2 ? [255, 255, 255] : [255, 160, 190]);
-          }
-        } else {
-          g.fill(bx, horizon - th, 2, th, [255, 246, 238]);
-          const r = 8 + (h >>> 13) % 5;
-          const cols = kind ? [[168, 208, 255], [255, 255, 255]] : [[255, 170, 204], [255, 255, 255]]; // paler than the obstacles, so they stay behind
-          for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
-            const d = Math.hypot(dx, dy);
-            if (d > r) continue;
-            const ang = Math.atan2(dy, dx) + d * 0.5;
-            g.pset(bx + 1 + dx, horizon - th - r + dy, d > r - 1 ? [214, 150, 190] : Math.sin(ang * 2) > 0 ? cols[0] : cols[1]);
-          }
-        }
+        const h = hash(tile, salt) >>> 0;
+        if (h % 5 === 0) continue;
+        this.drawCandySprite(g, pool[(h >>> 7) % pool.length], tile * cell - sh + (h % 50), horizon - 16, fade);
       }
     }
     this.drawCandySweets(g, horizon, shiftOf(0.4));
+  }
+
+  // A candy sprite (palette + row strings), bottom-centred on (cx, baseY), washed toward `fade` of the sky colour.
+  drawCandySprite(g, name, cx, baseY, fade = 0) {
+    const sp = CANDY_SPRITES[name];
+    const w = sp.rows[0].length;
+    const top = baseY - sp.rows.length;
+    const left = cx - (w >> 1);
+    if (left > g.w || left + w < 0) return;
+    const sky = CANDY_BANDS[CANDY_BANDS.length - 1];
+    const cols = {};
+    for (const k of Object.keys(sp.pal)) cols[k] = sp.pal[k].map((v, i) => { const lit = v + (255 - v) * 0.32; return Math.round(lit + (sky[i] - lit) * fade); });
+    for (let y = 0; y < sp.rows.length; y++) {
+      const row = sp.rows[y];
+      for (let x = 0; x < w; x++) if (row[x] !== '.') g.pset(left + x, top + y, cols[row[x]]);
+    }
   }
 
   // A nearer row of sweets standing along the horizon: gumdrops, chocolate kisses, ice cream cones, hard candies in
