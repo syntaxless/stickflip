@@ -23,5 +23,6 @@ export default stage({
   starts: { 6: 0 },
   endAfterQuarter: true, // the stage ends when the rider has ridden down the quarter pipe
   clouds: true,
+  sprites: true, // AI-art pilot: street scenery sprites behind the rider (?art=old for the hand-coded look)
   camTop: 100, // only raise the camera when the rider gets this close to the top
 });

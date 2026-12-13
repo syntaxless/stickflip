@@ -1,6 +1,7 @@
 import { WORLD } from '../config.js';
 import { PAL } from '../render/pixel.js';
 import { box } from './box.js';
+import { artSet, blitSprite } from '../render/sprites.js';
 
 // A rock on the street. Roll into it and the board stops dead while you fly on
 // (a slam); any ollie lifts your feet over it. A lumpy boulder in chunky
@@ -25,6 +26,8 @@ export function rock({ x, w = 48, h = 27, base = WORLD.GROUND }) {
       const P = (v) => Math.round(v / 3);
       const l = P(x);
       const wd = P(w);
+      // AI-art pilot (Stage 1): the sprite fills the same 16 x 9 pixel box as the drawing below
+      if (artSet() !== 'old' && blitSprite(g, 'rock', l + (wd >> 1), P(base) - 1)) return;
       const rows = LEFT.length;
       const b = P(base) - 1;
       const top = b - rows + 1;
