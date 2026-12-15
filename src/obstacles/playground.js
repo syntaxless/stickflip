@@ -10,7 +10,7 @@ import { OBSTACLE_SPRITES } from './playground-sprites.js';
 // AI-art pilot (design/stage4-sprites): Midjourney sprites for the toy blocks, the block tower and the ball heap. They only
 // replace the drawing, never the hitbox. ?art=old brings the hand-drawn art back.
 const art = () => playArt() !== 'old';
-const sprite = (g, name, cx, baseY) => blitPlay(g, name, cx, baseY, {}, OBSTACLE_SPRITES);
+const sprite = (g, name, cx, baseY) => blitPlay(g, name, cx, baseY, {}, OBSTACLE_SPRITES); // false when the current art set has no such sprite
 
 // Stage 4's playground. Toy and playground gear built from the same pieces as
 // the other stages (boxes, rails, gaps, steps), drawn in bright chunky pixel art.
@@ -75,6 +75,7 @@ export function playSlide({ x, deckW = 90, deckH = 96, run = 210, drop = 62, bas
     draw(g) {
       const [a, b, c, d] = [P(x1), P(y1), P(x2), P(y2)];
       const floor = P(base) - 1;
+      if (art() && sprite(g, 'slide', P(x) - 1 + 51, floor)) return; // the whole slide (deck, chute, lip) in one sprite
       const [dl, dt, dr] = [P(x), P(base - deckH), P(x1) - 1];
       const yAt = (px) => b + Math.round(((px - a) * (d - b)) / Math.max(1, c - a));
       // the platform: a blue block with plank lines, a yellow top and a red guard post
@@ -151,7 +152,7 @@ export function ballPit({ x, width }) {
         g.line(bx + 1, y0 + 3, bx + bw - 2, y0 + 3, [c[0] >> 1, c[1] >> 1, c[2] >> 1]);
       }
     }
-    if (art()) for (let bx = l + 13; bx < r - 8; bx += 24) sprite(g, 'balls', bx, top + 10); // the heap: Midjourney ball piles along the top
+    if (art()) for (let bx = l + 13; bx < r - 8; bx += playArt() === 'pl' ? 24 : 24) sprite(g, 'balls', bx, top + (playArt() === 'pl' ? 8 : 10)); // the heap: ball piles (Midjourney) or a strip of balls (PixelLab) along the top
     g.fill(l - 1, top - 3, 3, bottom - top + 3, RED);
     g.fill(r - 1, top - 3, 3, bottom - top + 3, RED);
   });
@@ -222,6 +223,7 @@ export function monkeyBars({ x, length = 380, height = 80, base = WORLD.GROUND }
       const [l, r] = [P(x), P(x + length)];
       const top = P(base - height);
       const b = P(base) - 1;
+      if (art() && sprite(g, 'monkey_bars', (l + r) >> 1, b)) return; // posts, top bar and hanging rings in one sprite
       // two uprights
       for (const px of [l + 2, r - 2]) {
         g.line(px - 1, top + 3, px - 1, b, ink);

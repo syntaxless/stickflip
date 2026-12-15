@@ -17,3 +17,15 @@ Goal: replace the hand-drawn art of real, playable Stage 4 obstacles with Midjou
 | Ball pit (4-7) | Worse than the hand-drawn art. Piles of balls with outlines tiled along the pit are muddy and busy at 28 px; the code-drawn rows of balls read cleaner. |
 | Sandbox (4-3) | Not done: flat sand has nothing to sprite. |
 | Slide, seesaw, monkey bars | Not done: Midjourney draws tall towers and ~45 degree chutes, our chute is ~16 degrees and the grind lines must match; the seesaw tilts (animated) and the monkey bars is a 127 px long bar. Same ramp-shape failure as before (raw/equipment-sheet-not-used.png). |
+
+## PixelLab (Pixen, 64x64 / 128x64, transparent bg, side view, black outline) - added same day
+`?art=pl`. 8 generations used (cube, yellow cube (castle, unused), 3-block tower (one block wide, unused), ball pit, slide, seesaw x2, monkey bars x2).
+Extraction: the page blocks reading image data, so `scripts/decode-pixellab-shot.py` rebuilds real pixels from a 16x magenta-overlay screenshot; `scripts/cut-pixellab.py` fits them to hitboxes (stray scribbles removed, hue-shifted cube for the other colours, tower composed from three cubes).
+| Obstacle | Midjourney | PixelLab |
+|---|---|---|
+| Toy blocks | OK | OK, a bit chunkier; same cube hue-shifted |
+| Block tower | best of MJ | composed from 3 cubes, readable, a little busy |
+| Ball pit | muddy | a strip of balls: cleaner than MJ, still no better than the hand-drawn rows |
+| Slide | not possible | whole slide (deck + chute + lip) as one sprite: the nicest result, but the chute angle and the grind line were only matched by eye |
+| Monkey bars | not possible | reads, but the rings get squashed to fit 37 px |
+| Seesaw | not possible | comes out isometric (and once with a full background): not usable, and the real one tilts |
