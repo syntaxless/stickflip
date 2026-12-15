@@ -4,6 +4,13 @@ import { box } from './box.js';
 import { rail } from './rail.js';
 import { gap } from './gap.js';
 import { pipe, post } from '../render/shaded.js';
+import { blitPlay, playArt } from '../render/play-art.js';
+import { OBSTACLE_SPRITES } from './playground-sprites.js';
+
+// AI-art pilot (design/stage4-sprites): Midjourney sprites for the toy blocks, the block tower and the ball heap. They only
+// replace the drawing, never the hitbox. ?art=old brings the hand-drawn art back.
+const art = () => playArt() !== 'old';
+const sprite = (g, name, cx, baseY) => blitPlay(g, name, cx, baseY, {}, OBSTACLE_SPRITES);
 
 // Stage 4's playground. Toy and playground gear built from the same pieces as
 // the other stages (boxes, rails, gaps, steps), drawn in bright chunky pixel art.
@@ -39,6 +46,10 @@ export function toyBlocks({ blocks, base = WORLD.GROUND }) {
     surfaces: parts.flatMap((p) => p.surfaces),
     solids: parts.flatMap((p) => p.solids),
     draw(g) {
+      if (art()) {
+        blocks.forEach((b) => sprite(g, b.h > 40 ? 'cube_green' : b.x < 500 ? 'cube_red' : 'cube_yellow', P(b.x) + (P(b.w) >> 1), P(base) - 1));
+        return;
+      }
       blocks.forEach((b, i) => drawBlock(g, P(b.x), P(base - b.h), P(b.x + b.w) - 1, P(base) - 1, COLORS[i % COLORS.length]));
     },
   };
@@ -140,6 +151,7 @@ export function ballPit({ x, width }) {
         g.line(bx + 1, y0 + 3, bx + bw - 2, y0 + 3, [c[0] >> 1, c[1] >> 1, c[2] >> 1]);
       }
     }
+    if (art()) for (let bx = l + 13; bx < r - 8; bx += 24) sprite(g, 'balls', bx, top + 10); // the heap: Midjourney ball piles along the top
     g.fill(l - 1, top - 3, 3, bottom - top + 3, RED);
     g.fill(r - 1, top - 3, 3, bottom - top + 3, RED);
   });
@@ -233,6 +245,10 @@ export function blockTower({ x, w = 96, h = 100, base = WORLD.GROUND }) {
     ...top,
     type: 'block-tower',
     draw(g) {
+      if (art()) {
+        sprite(g, 'tower', P(x) + (P(w) >> 1), P(base) - 1);
+        return;
+      }
       // three toy blocks piled up, each a little off-centre and a different size,
       // with a letter on the face (A, B, C) and a small block perched on top
       const [l, r, b] = [P(x), P(x + w) - 1, P(base) - 1];

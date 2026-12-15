@@ -16,5 +16,4 @@ export default stage({
   starts: { 4: 40 }, // 4-5 spawns further back (more run-up to the monkey bars)
   camTop: 100,
   palette: 'play',
-  playSprites: true, // AI-art pilot: playground scenery sprites behind the rider (?art=old for the original empty sky)
 });

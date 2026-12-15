@@ -1,15 +1,13 @@
-import { PLAY_SPRITES } from './play-sprites.js';
-
-// Stage 4 playground scenery (AI-art pilot, see design/stage4-sprites). 'mj' (Midjourney sprites, default) or 'old'
-// (nothing extra: the original empty sky). Switch with ?art=old|mj in the address bar; it is only a look, never gameplay.
+// Stage 4 playground obstacle art (AI-art pilot, see design/stage4-sprites). 'mj' (Midjourney sprites, default) or 'old'
+// (the original hand-drawn art). Switch with ?art=old|mj in the address bar; it is only a look, never gameplay.
 export function playArt() {
   const q = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('art') : null;
   return q === 'old' ? 'old' : 'mj';
 }
 
 // Draw sprite `name` bottom-centred on (cx, baseY) in game pixels. `fade` (0..1) washes it toward `sky`.
-export function blitPlay(g, name, cx, baseY, { fade = 0, sky = [110, 180, 255] } = {}) {
-  const sp = PLAY_SPRITES.mj[name];
+export function blitPlay(g, name, cx, baseY, { fade = 0, sky = [110, 180, 255] } = {}, table) {
+  const sp = table.mj[name];
   if (!sp) return;
   const w = sp.rows[0].length;
   const left = cx - (w >> 1);

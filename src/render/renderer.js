@@ -5,7 +5,6 @@ import { INITIALS } from '../leaderboard.js';
 import { PoseBlender, drawFigure, drawBoard, boardPitch, makeTransform } from './stickman.js';
 import { drawSticker, loserSpot } from './sticker.js';
 import { drawGumball, CANDY } from '../obstacles/candy.js';
-import { blitPlay, playArt } from './play-art.js';
 import { squashOf, RAG_SIZE } from '../ragdoll.js';
 
 // Pixel-art renderer. The game world is 960x540 units; it is drawn into a
@@ -512,34 +511,10 @@ export class Renderer {
     if (game.level.chase && game.phase === 'playing' && cam.left !== undefined) this.drawChaseBar(g, game, cam.left ? 0 : Math.ceil(cam.inset || 0), g.h); // (a portrait screen crops the game's sides: the bar goes at the visible edge)
   }
 
-  // Stage 4's playground scenery (AI-art pilot, see design/stage4-sprites): trees, a swing set, a slide, a bench and a
-  // climbing frame standing on the horizon in two parallax layers, washed toward the sky so they stay behind the rider.
-  drawPlayScenery(g, cam) {
-    if (playArt() === 'old') return;
-    const [ox, oy] = [g.ox, g.oy];
-    g.ox = 0;
-    const horizon = P(WORLD.GROUND) - 1;
-    const sky = [110, 180, 255];
-    for (const [factor, cell, pool, fade, salt] of [
-      [0.2, 170, ['tree', 'tree2', 'swing', 'tree', 'bench'], 0.45, 29],
-      [0.4, 230, ['slide', 'tree2', 'bench', 'swing', 'picnic', 'tree'], 0.25, 71],
-    ]) {
-      const sh = Math.round((cam.px ?? cam.x) * factor) - (cam.left || 0);
-      for (let tile = Math.floor(sh / cell) - 1; tile * cell - sh < g.w + cell; tile++) {
-        const h = hash(tile, salt) >>> 0;
-        if (h % 4 === 0) continue;
-        blitPlay(g, pool[(h >>> 7) % pool.length], tile * cell - sh + (h % 50), horizon, { fade, sky });
-      }
-    }
-    g.ox = ox;
-    g.oy = oy;
-  }
-
   // Stage 3: two faint building layers, slower than the stage. Drawn in screen
   // space, standing on the horizon (it moves with the camera's height).
   drawSkyline(g, game, cam) {
     if (game.level.clouds) this.drawClouds(g, cam);
-    if (game.level.playSprites) this.drawPlayScenery(g, cam);
     const themed = THEMED_SKIES.find((k) => game.level[k]);
     if (!game.level.skyline && !game.level.moon && !themed) return;
     const [ox, oy] = [g.ox, g.oy];
